@@ -733,6 +733,7 @@
               <button onclick="window.location.reload()">🏠 หน้าแรก (ข้อมูลการซ่อม)</button>
               <button onclick="openTableMenu()">📊 ตารางประเภทเครื่องจักร</button>
               <button onclick="openPmManualsView()">📖 คู่มือการบำรุงรักษา (PM)</button>
+              <button onclick="openPmChecklistView()">📋 ใบตรวจสอบ PM</button>
               
             </div>
           </div>
@@ -804,6 +805,14 @@
       </h2>
       <div id="pmManualContainer" class="pm-grid"></div>
     </div>
+    <div id="viewPmChecklist" style="display: none;">
+      <button class="back-btn" onclick="goBackFromPmChecklist()">⬅️ ย้อนกลับ</button>
+      <h2>
+        📋 ใบตรวจสอบ PM
+        <span id="pmChecklistCount" style="font-size: 16px; color: #64748b; font-weight: 500;"></span>
+      </h2>
+      <div id="pmChecklistContainer" class="pm-grid"></div>
+    </div>
   </div>
 
   <script>
@@ -819,6 +828,79 @@
     const REPAIR_FORM_BASE_URL = 'https://docs.google.com/forms/d/e/YOUR_GOOGLE_FORM_ID/viewform?entry.123456789=';
     const PM_MANUAL_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQhejBSKGtPhVhYFcKintjBCaVso17cJNEZJs2uPSgw3dnToqhkPyaMjrycvvVrJSk4lBEfG4_Mmchm/pub?output=csv';
 let pmManualsData = [];
+    const PM_CHECKLIST_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSCZf7fx2Sw4s9boIY5CvM97Y_61JTbUXrp0coHgkKcExIFFmDn-yBDEWWDG7yJIUIQHy8Pn_cxL3d7/pub?output=csv';
+    let pmChecklistData = [];
+
+    function loadPmChecklistData() {
+      if (!PM_CHECKLIST_CSV_URL || PM_CHECKLIST_CSV_URL === 'YOUR_PM_CHECKLIST_CSV_URL_HERE') {
+        pmChecklistData = [];
+        return;
+      }
+
+      Papa.parse(PM_CHECKLIST_CSV_URL, {
+        download: true,
+        header: true,
+        skipEmptyLines: true,
+        complete: function(results) {
+          const rows = Array.isArray(results.data) ? results.data : [];
+          pmChecklistData = rows
+            .filter(row => {
+              const isActive = String(row['active'] || '').trim().toUpperCase() === 'TRUE';
+              const title = String(row['title'] || '').trim();
+              const url = String(row['url'] || '').trim();
+              return isActive && title !== '' && url !== '';
+            })
+            .map(row => ({
+              name: String(row['title'] || '').trim(),
+              url: String(row['url'] || '').trim()
+            }));
+
+          if (document.getElementById('viewPmChecklist')?.style.display === 'block') {
+            renderPmChecklist();
+          }
+        },
+        error: function() {
+          pmChecklistData = [];
+        }
+      });
+    }
+
+    function openPmChecklistView() {
+      const dropdown = document.getElementById('mainMenuDropdown');
+      if (dropdown) dropdown.classList.remove('show');
+      switchView('viewPmChecklist');
+      renderPmChecklist();
+    }
+
+    function renderPmChecklist(keyword = '') {
+      const container = document.getElementById('pmChecklistContainer');
+      const countEl = document.getElementById('pmChecklistCount');
+      if (!container) return;
+
+      const query = keyword.trim().toLowerCase();
+      const filtered = query
+        ? pmChecklistData.filter(item => (item.name || '').toLowerCase().includes(query))
+        : pmChecklistData;
+
+      if (countEl) {
+        countEl.textContent = `(${filtered.length} รายการ)`;
+      }
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<p style="text-align: center; grid-column: 1 / -1; padding: 24px; color: #64748b;">ไม่พบใบตรวจสอบ PM ที่เปิดใช้งาน</p>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(item => `
+        <div class="pm-card" title="${item.name}" onclick="openPmManualLink('${encodeURIComponent(item.url)}')">
+          ${item.name}
+        </div>
+      `).join('');
+    }
+
+    function goBackFromPmChecklist() {
+      switchView(lastActiveView || 'viewHome');
+    }
     function loadPmManualsData() {
   if (!PM_MANUAL_CSV_URL) {
     pmManualsData = [];
@@ -893,6 +975,7 @@ let pmManualsData = [];
         initTableTab();
         loadAnnouncementData();
         loadPmManualsData();
+        loadPmChecklistData();
 
         const urlParams = new URLSearchParams(window.location.search);
         const searchParam = urlParams.get('search') || urlParams.get('id') || urlParams.get('code');
@@ -975,10 +1058,10 @@ let pmManualsData = [];
     };
 
     function switchView(viewId) {
-      if (viewId !== 'viewPmManuals') {
+      if (viewId !== 'viewPmManuals' && viewId !== 'viewPmChecklist') {
         lastActiveView = viewId;
       }
-      ['viewHome', 'viewTable', 'viewMachines', 'viewDetail', 'viewPmManuals'].forEach(v => {
+      ['viewHome', 'viewTable', 'viewMachines', 'viewDetail', 'viewPmManuals', 'viewPmChecklist'].forEach(v => {
         const el = document.getElementById(v);
         if (el) el.style.display = 'none';
       });
