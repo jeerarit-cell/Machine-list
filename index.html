@@ -714,6 +714,26 @@
       font-size: 12px;
       color: #64748b;
     }
+    .update-banner {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1.5px solid #0f172a;
+  background: #fef08a;
+  color: #0f172a;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  width: 100%;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.14);
+}
+.update-banner:hover {
+  background: #fde047;
+}
   </style>
 </head>
 <body>
@@ -730,7 +750,7 @@
           <div class="menu-dropdown" id="mainMenuDropdown">
             <button class="menu-btn" onclick="toggleMenu()">📌 เมนู ▾</button>
             <div class="menu-content">
-              <button onclick="window.location.reload()">🏠 หน้าแรก (ข้อมูลการซ่อม)</button>
+              <button onclick="refreshHomeData(true)">🏠 หน้าแรก (ข้อมูลการซ่อม)</button>
               <button onclick="openTableMenu()">📊 ตารางประเภทเครื่องจักร</button>
               <button onclick="openPmManualsView()">📖 คู่มือการบำรุงรักษา (PM)</button>
               <button onclick="openPmChecklistView()">📋 ใบตรวจสอบ PM</button>
@@ -741,6 +761,10 @@
       </div>
       <h2>🏭 ระบบจัดการเครื่องจักร</h2>
       <input type="text" id="searchInput" placeholder="🔍 ค้นหารหัสเครื่องจักร หรือประเภทเครื่อง..." oninput="handleSearch(this.value)">
+      <button id="newRepairBanner" class="update-banner" type="button" onclick="applyNewRepairUpdate()">
+  <span id="newRepairBannerText">🔔 มีรายการแจ้งซ่อมใหม่ กดเพื่ออัปเดต</span>
+  <span>อัปเดต</span>
+</button>
     </div>
 
     <div id="announcementBackdrop" class="announcement-backdrop" onclick="handleAnnouncementBackdropClick(event)">
@@ -930,6 +954,126 @@ let pmManualsData = [];
     }
   });
 }
+    let knownRepairCount = 0;
+let pendingRepairsData = null;
+let pendingRepairCount = 0;
+let repairPollTimer = null;
+const REPAIR_POLL_INTERVAL_MS = 180000; // 3 นาที
+
+function hasRepairDescription(row) {
+  if (!row || typeof row !== 'object') return false;
+  const symptom = String(row['อาการเสีย'] || row['รายละเอียดการแจ้ง'] || '').trim();
+  const code = String(row['รหัสเครื่องจักร'] || row['Code'] || '').trim();
+  return symptom !== '' && code !== '';
+}
+
+function countValidRepairs(rows) {
+  if (!Array.isArray(rows)) return 0;
+  return rows.filter(hasRepairDescription).length;
+}
+
+function buildCacheBustedUrl(url) {
+  const sep = url.includes('?') ? '&' : '?';
+  return `${url}${sep}_t=${Date.now()}`;
+}
+
+function showNewRepairBanner(diffCount) {
+  const banner = document.getElementById('newRepairBanner');
+  const textEl = document.getElementById('newRepairBannerText');
+  if (!banner) return;
+  if (textEl) {
+    textEl.textContent = diffCount > 0
+      ? `🔔 มีรายการแจ้งซ่อมใหม่ (+${diffCount}) กดเพื่ออัปเดต`
+      : '🔔 มีรายการแจ้งซ่อมใหม่ กดเพื่ออัปเดต';
+  }
+  banner.style.display = 'flex';
+}
+
+function hideNewRepairBanner() {
+  const banner = document.getElementById('newRepairBanner');
+  if (banner) banner.style.display = 'none';
+}
+
+function fetchRepairCsv(useCacheBust, callback) {
+  const targetUrl = useCacheBust ? buildCacheBustedUrl(REPAIR_CSV_URL) : REPAIR_CSV_URL;
+  Papa.parse(targetUrl, {
+    download: true,
+    header: true,
+    skipEmptyLines: true,
+    complete: function(results) {
+      const rows = Array.isArray(results.data) ? results.data : [];
+      callback(null, rows);
+    },
+    error: function(err) {
+      callback(err, null);
+    }
+  });
+}
+
+function resetToHomeCleanState() {
+  const dropdown = document.getElementById('mainMenuDropdown');
+  if (dropdown) dropdown.classList.remove('show');
+  const searchInput = document.getElementById('searchInput');
+  if (searchInput) searchInput.value = '';
+  currentRepairPage = 1;
+  lastActiveView = 'viewHome';
+  switchView('viewHome');
+}
+
+function refreshHomeData(forceFreshCsv = true) {
+  resetToHomeCleanState();
+  fetchRepairCsv(forceFreshCsv, function(err, rows) {
+    if (err || !rows) {
+      renderRepairData();
+      return;
+    }
+    allRepairs = rows.slice().reverse();
+    knownRepairCount = countValidRepairs(rows);
+    pendingRepairsData = null;
+    pendingRepairCount = 0;
+    hideNewRepairBanner();
+    renderRepairData();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+}
+
+function checkForNewRepairsSilent() {
+  if (document.visibilityState !== 'visible') return;
+  fetchRepairCsv(true, function(err, rows) {
+    if (err || !rows) return;
+    const latestCount = countValidRepairs(rows);
+    if (latestCount > knownRepairCount) {
+      pendingRepairsData = rows;
+      pendingRepairCount = latestCount;
+      showNewRepairBanner(latestCount - knownRepairCount);
+    }
+  });
+}
+
+function applyNewRepairUpdate() {
+  resetToHomeCleanState();
+  if (Array.isArray(pendingRepairsData)) {
+    allRepairs = pendingRepairsData.slice().reverse();
+    knownRepairCount = pendingRepairCount || countValidRepairs(pendingRepairsData);
+    pendingRepairsData = null;
+    pendingRepairCount = 0;
+    hideNewRepairBanner();
+    renderRepairData();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+  refreshHomeData(true);
+}
+
+function startRepairPolling() {
+  if (repairPollTimer) clearInterval(repairPollTimer);
+  repairPollTimer = setInterval(checkForNewRepairsSilent, REPAIR_POLL_INTERVAL_MS);
+  document.addEventListener('visibilitychange', function() {
+    if (document.visibilityState === 'visible') {
+      checkForNewRepairsSilent();
+    }
+  });
+}
 
     let allMachines = [];
     let allRepairs = [];
@@ -953,20 +1097,20 @@ let pmManualsData = [];
     });
 
     function loadRepairData() {
-      Papa.parse(REPAIR_CSV_URL, {
-        download: true,
-        header: true,
-        skipEmptyLines: true,
-        complete: function(results) {
-          allRepairs = results.data.reverse();
-          finalizeInit();
-        },
-        error: function() {
-          finalizeInit();
-        }
-      });
+  Papa.parse(REPAIR_CSV_URL, {
+    download: true,
+    header: true,
+    skipEmptyLines: true,
+    complete: function(results) {
+      knownRepairCount = countValidRepairs(results.data);
+      allRepairs = results.data.reverse();
+      finalizeInit();
+    },
+    error: function() {
+      finalizeInit();
     }
-
+  });
+}
     function finalizeInit() {
       if (allMachines.length > 0) {
         document.getElementById('loadingOverlay').style.display = 'none';
@@ -976,6 +1120,7 @@ let pmManualsData = [];
         loadAnnouncementData();
         loadPmManualsData();
         loadPmChecklistData();
+        startRepairPolling();
 
         const urlParams = new URLSearchParams(window.location.search);
         const searchParam = urlParams.get('search') || urlParams.get('id') || urlParams.get('code');
