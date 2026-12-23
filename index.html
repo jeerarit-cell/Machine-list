@@ -1015,6 +1015,12 @@ function resetToHomeCleanState() {
   if (dropdown) dropdown.classList.remove('show');
   const searchInput = document.getElementById('searchInput');
   if (searchInput) searchInput.value = '';
+  const repairContainer = document.getElementById('repairContainer');
+  if (repairContainer) {
+    repairContainer.innerHTML = `<p style="text-align: center; padding: 20px; color: #475569;">กำลังโหลดข้อมูลการซ่อมล่าสุด...</p>`;
+  }
+  const paginationContainer = document.getElementById('paginationContainer');
+  if (paginationContainer) paginationContainer.style.display = 'none';
   currentRepairPage = 1;
   lastActiveView = 'viewHome';
   switchView('viewHome');
@@ -1022,6 +1028,9 @@ function resetToHomeCleanState() {
 
 function refreshHomeData(forceFreshCsv = true) {
   resetToHomeCleanState();
+  if (Array.isArray(allRepairs) && allRepairs.length > 0) {
+    renderRepairData();
+  }
   fetchRepairCsv(forceFreshCsv, function(err, rows) {
     if (err || !rows) {
       renderRepairData();
@@ -1345,6 +1354,9 @@ function startRepairPolling() {
         paginationContainer.style.display = 'none';
       }
     }
+    function restoreHomeRepairList() {
+  renderRepairData();
+}
 
     function changeRepairPage(direction) {
       currentRepairPage += direction;
@@ -1481,7 +1493,7 @@ function startRepairPolling() {
         (r['รหัสเครื่องจักร'] || r['Code'] || '').trim().toLowerCase() === currentActiveMachineId.toLowerCase()
       );
 
-      let htmlContent = `<button class="back-btn" onclick="showDetail('${currentActiveMachineId}', '')" style="margin-bottom: 16px;">⬅️ กลับหน้ารายละเอียดเครื่อง</button>`;
+      let htmlContent = `<button class="back-btn" onclick="restoreHomeRepairList(); showDetail('${currentActiveMachineId}', '');" style="margin-bottom: 16px;">⬅️ กลับหน้ารายละเอียดเครื่อง</button>`;
 
       if (filteredRepairs.length > 0) {
         htmlContent += filteredRepairs.map((r, index) => {
