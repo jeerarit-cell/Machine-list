@@ -955,10 +955,28 @@ let pmManualsData = [];
   });
 }
     let knownRepairCount = 0;
+let knownRepairDetailsMap = {};
 let pendingRepairsData = null;
 let pendingRepairCount = 0;
+let pendingRepairDetailsMap = {};
+let pendingNewCount = 0;
+let pendingDetailUpdateCount = 0;
 let repairPollTimer = null;
 const REPAIR_POLL_INTERVAL_MS = 180000; // 3 นาที
+
+function getRepairKey(row, fallbackIndex = 0) {
+  const reportNo = String((row && (row['ลำดับ'] || row['No.'])) || '').trim();
+  if (reportNo) return reportNo;
+  const code = String((row && (row['รหัสเครื่องจักร'] || row['Code'])) || '').trim();
+  const dt = String((row && (row['วัน/เวลาการแจ้ง'] || row['วันเวลา'])) || '').trim();
+  return `${code}__${dt}__${fallbackIndex}`;
+}
+
+function normalizeRepairDetail(val) {
+  const text = String(val || '').trim();
+  if (!text || text === '-') return '';
+  return text.replace(/\s+/g, ' ');
+}
 
 function hasRepairDescription(row) {
   if (!row || typeof row !== 'object') return false;
@@ -972,19 +990,37 @@ function countValidRepairs(rows) {
   return rows.filter(hasRepairDescription).length;
 }
 
+function buildRepairDetailsMap(rows) {
+  const map = {};
+  if (!Array.isArray(rows)) return map;
+  rows.forEach((row, idx) => {
+    if (!hasRepairDescription(row)) return;
+    const key = getRepairKey(row, idx);
+    map[key] = normalizeRepairDetail(row['รายละเอียดการซ่อม']);
+  });
+  return map;
+}
+
 function buildCacheBustedUrl(url) {
   const sep = url.includes('?') ? '&' : '?';
   return `${url}${sep}_t=${Date.now()}`;
 }
 
-function showNewRepairBanner(diffCount) {
+function showNewRepairBanner(newCount = 0, detailUpdateCount = 0) {
   const banner = document.getElementById('newRepairBanner');
   const textEl = document.getElementById('newRepairBannerText');
   if (!banner) return;
+
   if (textEl) {
-    textEl.textContent = diffCount > 0
-      ? `🔔 มีรายการแจ้งซ่อมใหม่ (+${diffCount}) กดเพื่ออัปเดต`
-      : '🔔 มีรายการแจ้งซ่อมใหม่ กดเพื่ออัปเดต';
+    if (newCount > 0 && detailUpdateCount > 0) {
+      textEl.textContent = `🔔 มีแจ้งซ่อมใหม่ (+${newCount}) และอัปเดตรายละเอียดซ่อม (${detailUpdateCount}) กดเพื่ออัปเดต`;
+    } else if (newCount > 0) {
+      textEl.textContent = `🔔 มีรายการแจ้งซ่อมใหม่ (+${newCount}) กดเพื่ออัปเดต`;
+    } else if (detailUpdateCount > 0) {
+      textEl.textContent = `🔔 มีการอัปเดตรายละเอียดซ่อม (${detailUpdateCount}) กดเพื่ออัปเดต`;
+    } else {
+      textEl.textContent = '🔔 มีรายการแจ้งซ่อมใหม่ กดเพื่ออัปเดต';
+    }
   }
   banner.style.display = 'flex';
 }
@@ -1038,8 +1074,12 @@ function refreshHomeData(forceFreshCsv = true) {
     }
     allRepairs = rows.slice().reverse();
     knownRepairCount = countValidRepairs(rows);
+    knownRepairDetailsMap = buildRepairDetailsMap(rows);
     pendingRepairsData = null;
     pendingRepairCount = 0;
+    pendingRepairDetailsMap = {};
+    pendingNewCount = 0;
+    pendingDetailUpdateCount = 0;
     hideNewRepairBanner();
     renderRepairData();
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1050,11 +1090,28 @@ function checkForNewRepairsSilent() {
   if (document.visibilityState !== 'visible') return;
   fetchRepairCsv(true, function(err, rows) {
     if (err || !rows) return;
+
     const latestCount = countValidRepairs(rows);
-    if (latestCount > knownRepairCount) {
+    const latestDetailsMap = buildRepairDetailsMap(rows);
+    const newCount = Math.max(0, latestCount - knownRepairCount);
+
+    let detailUpdateCount = 0;
+    Object.keys(latestDetailsMap).forEach((key) => {
+      if (!(key in knownRepairDetailsMap)) return;
+      const oldDetail = knownRepairDetailsMap[key];
+      const newDetail = latestDetailsMap[key];
+      if (newDetail && newDetail !== oldDetail) {
+        detailUpdateCount += 1;
+      }
+    });
+
+    if (newCount > 0 || detailUpdateCount > 0) {
       pendingRepairsData = rows;
       pendingRepairCount = latestCount;
-      showNewRepairBanner(latestCount - knownRepairCount);
+      pendingRepairDetailsMap = latestDetailsMap;
+      pendingNewCount = newCount;
+      pendingDetailUpdateCount = detailUpdateCount;
+      showNewRepairBanner(newCount, detailUpdateCount);
     }
   });
 }
@@ -1064,8 +1121,14 @@ function applyNewRepairUpdate() {
   if (Array.isArray(pendingRepairsData)) {
     allRepairs = pendingRepairsData.slice().reverse();
     knownRepairCount = pendingRepairCount || countValidRepairs(pendingRepairsData);
+    knownRepairDetailsMap = Object.keys(pendingRepairDetailsMap).length > 0
+      ? pendingRepairDetailsMap
+      : buildRepairDetailsMap(pendingRepairsData);
     pendingRepairsData = null;
     pendingRepairCount = 0;
+    pendingRepairDetailsMap = {};
+    pendingNewCount = 0;
+    pendingDetailUpdateCount = 0;
     hideNewRepairBanner();
     renderRepairData();
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1105,13 +1168,14 @@ function startRepairPolling() {
       });
     });
 
-    function loadRepairData() {
+   function loadRepairData() {
   Papa.parse(REPAIR_CSV_URL, {
     download: true,
     header: true,
     skipEmptyLines: true,
     complete: function(results) {
       knownRepairCount = countValidRepairs(results.data);
+      knownRepairDetailsMap = buildRepairDetailsMap(results.data);
       allRepairs = results.data.reverse();
       finalizeInit();
     },
