@@ -1769,15 +1769,15 @@ function resolveAnnouncementClickTarget(item, rawMediaValue) {
       }
 
       const linkUrl = String(item['link_url'] || '').trim();
-      const linkLabel = String(item['link_label'] || '').trim() || 'ดูรายละเอียดเพิ่มเติม';
-      if (linkUrl) {
-        linkEl.href = linkUrl;
-        linkEl.textContent = linkLabel;
-        linkEl.style.display = 'block';
-      } else {
-        linkEl.removeAttribute('href');
-        linkEl.style.display = 'none';
-      }
+    const linkLabel = String(item['label'] || item['link_label'] || '').trim() || 'ดูรายละเอียดเพิ่มเติม';
+    if (linkUrl) {
+      linkEl.href = linkUrl;
+      linkEl.textContent = linkLabel;
+      linkEl.style.display = 'block';
+    } else {
+      linkEl.removeAttribute('href');
+      linkEl.style.display = 'none';
+    }
 
       const total = allAnnouncements.length;
       if (total > 1) {
