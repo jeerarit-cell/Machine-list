@@ -886,7 +886,7 @@
         <input id="repairMachineCode" name="machineCode" type="text" readonly required>
       </div>
       <div class="repair-field">
-        <label for="repairMachineName">ชื่อเครื่อง</label>
+        <label for="repairMachineName">ประเภทเครื่อง</label>
         <input id="repairMachineName" name="machineName" type="text" readonly required>
       </div>
       <div class="repair-field">
@@ -1658,17 +1658,16 @@ function startRepairPolling() {
       } catch (e) {}
     }
 
-    function getMachineDisplayName(machine) {
+   function getMachineDisplayName(machine) {
   if (!machine) return '-';
   return (
+    machine['ประเภทเครื่องจักร'] ||
     machine['ชื่อเครื่อง'] ||
     machine['ชื่อเครื่องจักร'] ||
     machine['รุ่น/Model'] ||
-    machine['ประเภทเครื่องจักร'] ||
     '-'
   );
 }
-
 function openRepairForm() {
   if (!currentActiveMachineId) return;
   const machine = allMachines.find(
