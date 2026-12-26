@@ -734,6 +734,91 @@
 .update-banner:hover {
   background: #fde047;
 }
+    .repair-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.65);
+  display: none;
+  justify-content: center;
+  align-items: center;
+  z-index: 10001;
+  padding: 14px;
+}
+.repair-modal-card {
+  width: min(94vw, 480px);
+  background: #ffffff;
+  border: 2px solid #0f172a;
+  border-radius: 14px;
+  padding: 18px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.repair-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 10px;
+}
+.repair-modal-header h3 {
+  margin: 0;
+  font-size: 20px;
+  color: #0f172a;
+}
+.repair-modal-close {
+  background: #f1f5f9;
+  color: #0f172a;
+  border: 1.5px solid #0f172a;
+  border-radius: 999px;
+  width: 34px;
+  height: 34px;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.repair-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.repair-field label {
+  font-size: 14px;
+  font-weight: 700;
+  color: #334155;
+}
+.repair-field input,
+.repair-field textarea {
+  width: 100%;
+  padding: 11px 12px;
+  font-size: 16px;
+  border: 1.5px solid #94a3b8;
+  border-radius: 10px;
+  outline: none;
+}
+.repair-field input[readonly] {
+  background: #f1f5f9;
+  color: #0f172a;
+  font-weight: 600;
+}
+.repair-submit-btn {
+  background: #ea4335;
+  color: #ffffff;
+  border: none;
+  border-radius: 10px;
+  padding: 13px 16px;
+  font-size: 17px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.repair-status-msg {
+  font-size: 14px;
+  font-weight: 600;
+  min-height: 20px;
+  color: #0f766e;
+}
   </style>
 </head>
 <body>
@@ -789,6 +874,34 @@
         </div>
       </div>
     </div>
+    <div id="repairModalBackdrop" class="repair-modal-backdrop" onclick="handleRepairBackdropClick(event)">
+  <div class="repair-modal-card" role="dialog" aria-modal="true" aria-labelledby="repairModalTitle">
+    <div class="repair-modal-header">
+      <h3 id="repairModalTitle">🛠️ แจ้งซ่อมเครื่องจักร</h3>
+      <button type="button" class="repair-modal-close" onclick="closeRepairModal()" aria-label="ปิดหน้าต่าง">✕</button>
+    </div>
+    <form id="repairModalForm" onsubmit="submitRepairModal(event)">
+      <div class="repair-field">
+        <label for="repairMachineCode">รหัสเครื่องจักร</label>
+        <input id="repairMachineCode" name="machineCode" type="text" readonly required>
+      </div>
+      <div class="repair-field">
+        <label for="repairMachineName">ชื่อเครื่อง</label>
+        <input id="repairMachineName" name="machineName" type="text" readonly required>
+      </div>
+      <div class="repair-field">
+        <label for="repairDetail">รายละเอียดการแจ้ง</label>
+        <textarea id="repairDetail" name="detail" rows="3" required placeholder="ระบุอาการเสียหรือปัญหาที่พบ"></textarea>
+      </div>
+      <div class="repair-field">
+        <label for="repairReporter">ผู้แจ้ง</label>
+        <input id="repairReporter" name="reporter" type="text" required placeholder="ชื่อผู้แจ้ง">
+      </div>
+      <button id="repairSubmitBtn" type="submit" class="repair-submit-btn">ยืนยันข้อมูลแจ้งซ่อม</button>
+      <div id="repairStatusMsg" class="repair-status-msg"></div>
+    </form>
+  </div>
+</div>
 
     <div id="viewHome" style="display: none;">
       <div class="repair-section">
@@ -1545,9 +1658,60 @@ function startRepairPolling() {
       } catch (e) {}
     }
 
-    function openRepairForm() {
-      window.open(REPAIR_FORM_BASE_URL + encodeURIComponent(currentActiveMachineId), '_blank');
-    }
+    function getMachineDisplayName(machine) {
+  if (!machine) return '-';
+  return (
+    machine['ชื่อเครื่อง'] ||
+    machine['ชื่อเครื่องจักร'] ||
+    machine['รุ่น/Model'] ||
+    machine['ประเภทเครื่องจักร'] ||
+    '-'
+  );
+}
+
+function openRepairForm() {
+  if (!currentActiveMachineId) return;
+  const machine = allMachines.find(
+    m => String(m['รหัสเครื่องจักร'] || '').trim() === String(currentActiveMachineId).trim()
+  );
+  const codeInput = document.getElementById('repairMachineCode');
+  const nameInput = document.getElementById('repairMachineName');
+  const detailInput = document.getElementById('repairDetail');
+  const statusEl = document.getElementById('repairStatusMsg');
+
+  if (codeInput) codeInput.value = currentActiveMachineId;
+  if (nameInput) nameInput.value = getMachineDisplayName(machine);
+  if (detailInput) detailInput.value = '';
+  if (statusEl) statusEl.textContent = '';
+
+  const backdrop = document.getElementById('repairModalBackdrop');
+  if (backdrop) backdrop.style.display = 'flex';
+}
+
+function closeRepairModal() {
+  const backdrop = document.getElementById('repairModalBackdrop');
+  if (backdrop) backdrop.style.display = 'none';
+}
+
+function handleRepairBackdropClick(event) {
+  if (event.target && event.target.id === 'repairModalBackdrop') {
+    closeRepairModal();
+  }
+}
+
+function submitRepairModal(event) {
+  event.preventDefault();
+  const payload = {
+    machineCode: document.getElementById('repairMachineCode')?.value.trim() || '',
+    machineName: document.getElementById('repairMachineName')?.value.trim() || '',
+    detail: document.getElementById('repairDetail')?.value.trim() || '',
+    reporter: document.getElementById('repairReporter')?.value.trim() || ''
+  };
+  const statusEl = document.getElementById('repairStatusMsg');
+  if (statusEl) {
+    statusEl.textContent = `เตรียมข้อมูล ${payload.machineCode} (${payload.machineName}) พร้อมแล้ว — ยังไม่ส่งเข้าชีต`;
+  }
+}
 
     function viewMachineHistory() {
       if (!currentActiveMachineId) return;
