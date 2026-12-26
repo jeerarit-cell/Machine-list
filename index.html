@@ -1725,20 +1725,46 @@ function handleRepairBackdropClick(event) {
   }
 }
 
-function submitRepairModal(event) {
+async function submitRepairModal(event) {
   event.preventDefault();
+
   const payload = {
     machineCode: document.getElementById('repairMachineCode')?.value.trim() || '',
     machineName: document.getElementById('repairMachineName')?.value.trim() || '',
     detail: document.getElementById('repairDetail')?.value.trim() || '',
     reporter: document.getElementById('repairReporter')?.value.trim() || ''
   };
+
   const statusEl = document.getElementById('repairStatusMsg');
-  if (statusEl) {
-    statusEl.textContent = `เตรียมข้อมูล ${payload.machineCode} (${payload.machineName}) พร้อมแล้ว — ยังไม่ส่งเข้าชีต`;
+  const submitBtn = document.getElementById('repairSubmitBtn');
+
+  if (!payload.machineCode || !payload.detail || !payload.reporter) {
+    if (statusEl) statusEl.textContent = 'กรอกข้อมูลให้ครบก่อนส่งครับ';
+    return;
+  }
+
+  if (submitBtn) submitBtn.disabled = true;
+  if (statusEl) statusEl.textContent = 'กำลังส่งข้อมูลเข้าชีต...';
+
+  try {
+    await fetch(REPAIR_APPS_SCRIPT_URL, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    });
+
+    if (statusEl) {
+      statusEl.textContent = `ส่งแจ้งซ่อม ${payload.machineCode} เรียบร้อยแล้ว`;
+    }
+    document.getElementById('repairDetail').value = '';
+    document.getElementById('repairReporter').value = '';
+  } catch (err) {
+    if (statusEl) statusEl.textContent = 'ส่งไม่สำเร็จ ลองใหม่อีกครั้งครับ';
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
   }
 }
-
     function viewMachineHistory() {
       if (!currentActiveMachineId) return;
       switchView('viewHome');
