@@ -301,6 +301,11 @@
   border-color: #cbd5e1;
   color: #334155;
 }
+    .pm-card--holo {
+  background: linear-gradient(135deg, #eef6ff 0%, #f5e8ff 45%, #ffeef8 75%, #e8fff6 100%);
+  border-color: #93c5fd;
+  color: #0f172a;
+}
 
     .pm-card:hover,
     .pm-card:active {
@@ -1074,6 +1079,7 @@ let pmManualsData = [];
       renderPmChecklist();
     }
    const PM_COLOR_THEMES = new Set([
+  'holo',
   'blue',
   'emerald',
   'amber',
@@ -1084,15 +1090,17 @@ let pmManualsData = [];
 
 function normalizePmColor_(rawColor) {
   const value = String(rawColor || '').trim().toLowerCase();
+  if (!value || value === 'holo') {
+    return { themeClass: 'pm-card--holo', customBg: '' };
+  }
   if (PM_COLOR_THEMES.has(value)) {
     return { themeClass: `pm-card--${value}`, customBg: '' };
   }
   if (/^#[0-9a-f]{6}$/i.test(value)) {
     return { themeClass: 'pm-card--custom', customBg: value };
   }
-  return { themeClass: 'pm-card--blue', customBg: '' };
+  return { themeClass: 'pm-card--holo', customBg: '' };
 }
-
     function renderPmChecklist(keyword = '') {
       const container = document.getElementById('pmChecklistContainer');
       const countEl = document.getElementById('pmChecklistCount');
