@@ -250,7 +250,7 @@
 
     .pm-card::after {
       content: "";
-      position: absolute;
+      position: 0.35;
       top: -40%;
       left: -120%;
       width: 65%;
@@ -265,6 +265,41 @@
       animation: pmHoloShine 3.6s infinite ease-in-out;
       pointer-events: none;
     }
+    .pm-card--blue {
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+  border-color: #93c5fd;
+  color: #1e3a8a;
+}
+
+.pm-card--emerald {
+  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+
+.pm-card--amber {
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+  border-color: #fcd34d;
+  color: #92400e;
+}
+
+.pm-card--rose {
+  background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%);
+  border-color: #fda4af;
+  color: #9f1239;
+}
+
+.pm-card--violet {
+  background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%);
+  border-color: #c4b5fd;
+  color: #5b21b6;
+}
+
+.pm-card--slate {
+  background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+  border-color: #cbd5e1;
+  color: #334155;
+}
 
     .pm-card:hover,
     .pm-card:active {
@@ -991,7 +1026,6 @@
     let announcementTouchStartY = 0;
     const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbweERcl6FoWQe5al1S7yLgkwgETGnlJNkW1KGd1OABQIKP2P5Zu1kHc3EokdFMNvy9P/exec';
     const REPAIR_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwVXehcPfd2vChiiVZ-1rPW6laN9cFrzVInchE0juDpfZzpgE9LK8oW6X7KAlXD9ipe/exec';
-    const REPAIR_FORM_BASE_URL = 'https://docs.google.com/forms/d/e/YOUR_GOOGLE_FORM_ID/viewform?entry.123456789=';
     const PM_MANUAL_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQhejBSKGtPhVhYFcKintjBCaVso17cJNEZJs2uPSgw3dnToqhkPyaMjrycvvVrJSk4lBEfG4_Mmchm/pub?output=csv';
 let pmManualsData = [];
     const PM_CHECKLIST_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSCZf7fx2Sw4s9boIY5CvM97Y_61JTbUXrp0coHgkKcExIFFmDn-yBDEWWDG7yJIUIQHy8Pn_cxL3d7/pub?output=csv';
@@ -1010,16 +1044,17 @@ let pmManualsData = [];
         complete: function(results) {
           const rows = Array.isArray(results.data) ? results.data : [];
           pmChecklistData = rows
-            .filter(row => {
-              const isActive = String(row['active'] || '').trim().toUpperCase() === 'TRUE';
-              const title = String(row['title'] || '').trim();
-              const url = String(row['url'] || '').trim();
-              return isActive && title !== '' && url !== '';
-            })
-            .map(row => ({
-              name: String(row['title'] || '').trim(),
-              url: String(row['url'] || '').trim()
-            }));
+          .filter(row => {
+            const isActive = String(row['active'] || '').trim().toUpperCase() === 'TRUE';
+            const title = String(row['title'] || '').trim();
+            const url = String(row['url'] || '').trim();
+            return isActive && title !== '' && url !== '';
+          })
+          .map(row => ({
+            name: String(row['title'] || '').trim(),
+            url: String(row['url'] || '').trim(),
+            color: String(row['color'] || row['theme'] || '').trim().toLowerCase()
+          }));
 
           if (document.getElementById('viewPmChecklist')?.style.display === 'block') {
             renderPmChecklist();
@@ -1037,6 +1072,30 @@ let pmManualsData = [];
       switchView('viewPmChecklist');
       renderPmChecklist();
     }
+   const PM_COLOR_THEMES = new Set([
+  'blue',
+  'emerald',
+  'amber',
+  'rose',
+  'violet',
+  'slate'
+]);
+
+function normalizePmColor_(rawColor) {
+  const value = String(rawColor || '').trim().toLowerCase();
+  if (PM_COLOR_THEMES.has(value)) {
+    return { themeClass: `pm-card--${value}`, customBg: '' };
+  }
+  if (/^#[0-9a-f]{6}$/i.test(value)) {
+    return { themeClass: 'pm-card--custom', customBg: value };
+  }
+  return { themeClass: 'pm-card--blue', customBg: '' };
+}
+
+function getPmColorClass(rawColor) {
+  const c = String(rawColor || '').trim().toLowerCase();
+  return PM_CARD_COLORS.has(c) ? `pm-card--${c}` : 'pm-card--blue';
+}
 
     function renderPmChecklist(keyword = '') {
       const container = document.getElementById('pmChecklistContainer');
@@ -1057,11 +1116,14 @@ let pmManualsData = [];
         return;
       }
 
-      container.innerHTML = filtered.map(item => `
-        <div class="pm-card" title="${item.name}" onclick="openPmManualLink('${encodeURIComponent(item.url)}')">
-          ${item.name}
-        </div>
-      `).join('');
+     container.innerHTML = filtered.map(item => {
+  const colorClass = getPmColorClass(item.color);
+  return `
+    <div class="pm-card ${colorClass}" title="${item.name}" onclick="openPmManualLink('${encodeURIComponent(item.url)}')">
+      ${item.name}
+    </div>
+  `;
+}).join('');
     }
 
     function goBackFromPmChecklist() {
